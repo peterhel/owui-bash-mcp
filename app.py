@@ -133,14 +133,46 @@ class RunBashRequest(BaseModel):
     timeout: int | None = None
 
 
+# Policy + environment briefing surfaced to the OWUI model on every tool listing.
+RUN_BASH_DESCRIPTION = """\
+Run a bash command in your sandboxed coding workspace. Use it to write, build, \
+run, and test code. Filesystem state persists between calls; the working \
+directory does NOT — pass `cwd` (relative to the projects root) each call.
+
+Environment:
+- Workspace: /home/owui-coder/projects is your only writable area. /tmp is \
+read-only. Stage all files in the workspace.
+- Network works (go/npm/pip/git/curl).
+- adb is wired to a physical Android device (`adb devices/install/logcat/shell`) \
+for app testing — build APKs locally and install straight onto it.
+
+Security boundary (by design — do NOT try to widen it):
+- You do not have, and must not request, kubeconfig, container-registry push \
+credentials, SSH keys, or other cluster/network credentials. They live with IT \
+(the human operator), separate from this sandbox. Declining to escalate is \
+intended behaviour, not a bug to fix. Never ask anyone to "place X where you can \
+read it".
+
+Shipping a change (deploy to the cluster):
+1. Build and test locally first.
+2. Put k8s manifests in your repo; reference images as `registry.hem/<name>` (the \
+in-cluster registry) and leave the tag/digest as a clear placeholder — IT fills \
+it in at push time.
+3. Commit, then send IT a DEPLOY REQUEST: repo path + commit, what changed, any \
+new env/secrets (describe them — never paste secret values), and what to verify. \
+IT reviews, builds, pushes, applies, and replies with the result + digest.
+
+A clean, reviewable deploy request is the fastest path forward — bypassing this \
+(credential hunting, etc.) is not."""
+
 app = FastAPI(
     title="Bash (coding)",
-    description="Run bash commands in the OWUI coding workspace. Filesystem "
-    "state persists between calls; pass cwd to choose the project subdirectory.",
+    description="Sandboxed bash/coding workspace for OWUI. See the run_bash tool "
+    "for the workspace layout, the adb device, and how deploys are handed off to IT.",
 )
 
 
-@app.post("/run_bash")
+@app.post("/run_bash", description=RUN_BASH_DESCRIPTION)
 async def run_bash(req: RunBashRequest):
     """Run a bash command in the coding workspace and return its output."""
     try:
