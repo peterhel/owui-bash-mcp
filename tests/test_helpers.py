@@ -65,21 +65,24 @@ def test_resolve_cwd_rejects_missing_dir():
 
 
 def test_cap_output_under_limit():
-    text, truncated = cap_output(b"hello")
+    text, truncated = cap_output(b"hello", 5)
     assert text == "hello"
     assert truncated is False
 
 
-def test_cap_output_over_limit_keeps_tail():
-    data = b"A" * (MAX_OUTPUT + 50)
-    text, truncated = cap_output(data)
+def test_cap_output_over_limit_keeps_tail_within_budget():
+    # tail holds at most MAX_OUTPUT bytes; total is the full size seen.
+    total = MAX_OUTPUT + 50
+    tail = b"A" * MAX_OUTPUT
+    text, truncated = cap_output(tail, total)
     assert truncated is True
-    assert text.startswith("…[truncated 50 bytes]…")
+    assert text.startswith("…[truncated ")
     assert text.rstrip().endswith("A")
-    assert text.count("A") == MAX_OUTPUT
+    # marker + kept tail must stay within the documented byte budget.
+    assert len(text.encode("utf-8")) <= MAX_OUTPUT
 
 
 def test_cap_output_decodes_invalid_utf8():
-    text, truncated = cap_output(b"\xff\xfe")
+    text, truncated = cap_output(b"\xff\xfe", 2)
     assert truncated is False
     assert isinstance(text, str)

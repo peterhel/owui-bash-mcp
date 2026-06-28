@@ -38,3 +38,29 @@ def test_state_persists_across_calls():
 def test_bad_cwd_returns_400():
     r = client.post("/run_bash", json={"command": "echo hi", "cwd": "../../etc"})
     assert r.status_code == 400
+
+
+def test_timeout_preserves_pre_timeout_output():
+    r = client.post(
+        "/run_bash", json={"command": "echo EARLYOUTPUT; sleep 5", "timeout": 1}
+    )
+    body = r.json()
+    assert body["timed_out"] is True
+    assert "EARLYOUTPUT" in body["stdout"]
+
+
+def test_signal_death_exit_code():
+    # bash kills itself with SIGKILL (9) → conventional 128+9 = 137, not -9.
+    r = client.post("/run_bash", json={"command": "kill -9 $$"})
+    assert r.json()["exit_code"] == 137
+
+
+def test_large_output_is_truncated_not_unbounded():
+    # Emit well over MAX_OUTPUT; response must come back truncated and bounded.
+    r = client.post(
+        "/run_bash",
+        json={"command": "yes ABCDEFGH | head -c 500000", "timeout": 30},
+    )
+    body = r.json()
+    assert body["truncated"] is True
+    assert len(body["stdout"].encode("utf-8")) <= 100000
